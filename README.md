@@ -65,9 +65,9 @@ Each of 122 images received six types of additional masks, with five draws per t
 
 **Reconstruction.** NRMSE and Gaussian continuous ranked probability score (CRPS) use the measured range before additional masking. Structural similarity (SSIM) requires known reference windows and was available for 2,803 of the 3,660 cases.
 
-![AFM topography with a simulated cutoff, measured reference, DLBlend reconstruction and estimated standard deviation. Grain texture largely disappears beyond the cutoff.](assets/scan-cutoff.png)
+![PFM amplitude test. DLBlend combines a classical ensemble, diffusion, a residual U-Net and LaMa. The outputs are the reconstruction and the estimated standard deviation.](assets/pfm-example.png)
 
-*Local AFM topography example from [Challenge 1.27][challenge]. We hid the lower half of a scan. The fill loses grain texture, even though its uncertainty rises with distance. Navy lines mark original gaps, excluded from comparison. The first three panels share a height scale. The last shows uncertainty only on the holdout.*
+*Local PFM example from [Challenge 1.27][challenge]. The thin lines were already missing. We hid the large patches to test the reconstruction. For this gap type, LaMa contributes 79% in the first rotation and 74% in the final blend across five rotations. Brighter colors in the lower map indicate greater estimated uncertainty.*
 
 **Reliability.** Intervals of mean ± 1.645 standard deviations covered 88.52% on average. KPFM coverage ranged from 70.7% at scan cutoffs to 99.8% for dropped pixels. Mean absolute calibration error was **0.1571** across nominal levels of 50%, 80%, 90% and 95%. We take absolute deviations within cases, so wide and narrow intervals cannot cancel each other out in this metric.
 
