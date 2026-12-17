@@ -6,7 +6,12 @@
 
 A dropped pixel often has neighbors on every side. When a scan stops early, there are no measurements beyond the last line. How well can we reconstruct what is missing, and how reliable are our estimates?
 
-We chose **DLBlend** for all five datasets. It combines four predictions by gap type and returns two 256 × 256 maps in the original units. The **mean** keeps every measured value intact. The **standard deviation** estimates the uncertainty at each missing pixel.
+Our solution, **DLBlend**, returns two 256 × 256 maps in the original units. The **mean** fills the gaps and preserves every measurement. The **standard deviation** estimates uncertainty at each missing pixel.
+
+## Two key contributions
+
+1. **An ensemble that adapts to the gap.** We fit a different mix of three neural networks and a classical ensemble for each gap pattern. For dropped pixels, the classical ensemble gets **61%** of the weight. For stopped scans, **62%** goes to LaMa, which draws on patterns across the image.
+2. **Extra microscopy data for pretraining.** With only 122 challenge images, we assembled a [pool of 5,236 images and crops](REPRODUCE.md#rebuild-the-neural-checkpoints) to make deep learning practical. For each architecture, we pretrained one network on MoS₂ and BaSnO₃ AFM for scanning probe microscopy and another on Warwick STEM and our simulated graphene for STEM. We then fine-tuned both on the challenge training folds.
 
 [Two-page report](Trust-the-Fill.pdf) · [Reproduction guide](REPRODUCE.md) · [Challenge description][challenge]
 
@@ -38,11 +43,11 @@ All branches see the same visible measurements and mask. The neural models use s
 | [Conditional diffusion](examples/diffusion.py) | A denoising U-Net conditions on the visible image and mask. We average eight samples, each generated in 50 DDIM steps. |
 | [Self-Weighted Classical Ensemble](examples/strongweight.py) | For each image, we temporarily hide two sets of measured pixels where possible. Errors on these pixels determine how much weight to give harmonic interpolation, biharmonic interpolation, non-local means and, for STEM only, a Fourier method. We restore the hidden measurements before filling the original gaps. |
 
-**Training.** We pretrained on three Zenodo datasets (MoS₂, BaSnO₃ and Warwick STEM) and graphene we simulated ourselves. LaMa started from big-LaMa (Places2), the U-Net encoder from ImageNet and diffusion from random weights. In each rotation, we fine-tuned on three training folds for 4,000, 1,000 and 5,000 steps respectively. Only newly hidden measurements contributed to the loss.
-
 **Blending.** In each rotation, the calibration fold provides one common set of four nonnegative weights that sum to one. We then fit one set per mask type, minimizing relative NRMSE with a penalty for departing from the common weights.
 
-**Uncertainty.** Within each rotation, we use that same fold to estimate typical errors by dataset, mask type and distance to a visible pixel. We divide residuals by the visible range, compute root mean square errors in distance bins and restore the image scale at inference. Bins with fewer than two groups use broader estimates. The standard deviation estimates spread. It cannot tell us the actual error or whether a structure is real.
+**Training.** Before microscopy pretraining, we initialized LaMa from big-LaMa (Places2), the residual U-Net encoder from ImageNet and diffusion from random weights. In each rotation, we fine-tuned the three models on three training folds for 4,000, 1,000 and 5,000 steps respectively. Only newly hidden measurements contributed to the loss.
+
+**Uncertainty.** In each rotation, we use the calibration fold for both blending and uncertainty. We estimate typical errors by dataset, mask type and distance to a visible pixel. We divide residuals by the visible range, compute root mean square errors in distance bins and restore the image scale at inference. Bins with fewer than two groups use broader estimates. The standard deviation estimates spread. It cannot tell us the actual error or whether a structure is real.
 
 ## Local validation
 
@@ -95,7 +100,7 @@ The original 15 fine-tuned checkpoints, measurements and prediction archives are
 - [Suvorov et al., *Resolution-robust Large Mask Inpainting with Fourier Convolutions*](https://arxiv.org/abs/2109.07161) and [LaMa implementation](https://github.com/advimman/lama/tree/786f5936b27fb3dacd2b1ad799e4de968ea697e7).
 - [TorchVision ResNet-34](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.resnet34.html) and [Song et al., *Denoising Diffusion Implicit Models*](https://arxiv.org/abs/2010.02502).
 - [Surya Prakash Reddy and Sergei V. Kalinin, *Physics-Informed Sequential Reconstruction of Scanning Probe Microscopy Images with Calibrated Uncertainty* (2026)][paper] and [reference implementation][m01].
-- External data from [Moses and Reinhart](https://zenodo.org/records/8432222), [Parker et al.](https://zenodo.org/records/23348710) and [Ede](https://zenodo.org/records/3689490).
+- Zenodo datasets from [Moses and Reinhart (MoS₂)](https://zenodo.org/records/8432222), [Parker et al. (BaSnO₃)](https://zenodo.org/records/23348710) and [Ede (Warwick STEM)](https://zenodo.org/records/3689490).
 
 **TU Group 15 · TU Wien**
 
