@@ -41,11 +41,11 @@ All branches see the same visible measurements and mask. The neural models use s
 | [LaMa](examples/lama.py) | Fast Fourier convolutions use context across the image, including regions far from a large hole. |
 | [Residual U-Net](examples/resunet.py) | A ResNet-34 encoder and decoder learn a correction to row and column interpolation. For stopped scans the starting value is the visible median. The mask and distance to observations are inputs. |
 | [Conditional diffusion](examples/diffusion.py) | A denoising U-Net conditions on the visible image and mask. We average eight samples, each generated in 50 DDIM steps. |
-| [Self-Weighted Classical Ensemble](examples/strongweight.py) | For each image, we temporarily hide two sets of measured pixels where possible. Errors on these pixels determine how much weight to give harmonic interpolation, biharmonic interpolation, non-local means and, for STEM only, a Fourier method. We restore the hidden measurements before filling the original gaps. |
+| [Self-Weighted Classical Ensemble](examples/strongweight.py) | For each image, we temporarily hide up to two sets of measured pixels using the same mask type as the gap. Errors on these pixels determine how much weight to give harmonic interpolation, biharmonic interpolation, non-local means and, for STEM only, a Fourier method. We restore the hidden measurements before filling the original gaps. |
 
-**Blending.** In each rotation, the calibration fold provides one common set of four nonnegative weights that sum to one. We then fit one set per mask type, minimizing relative NRMSE with a penalty for departing from the common weights.
+**Blending.** In each rotation, the calibration fold provides one common set of four nonnegative weights that sum to one. We then fit one set per mask type, minimizing relative NRMSE with a penalty for departing from the common weights. The outer weights depend only on the mask type. For example, dropped pixels give the classical branch a 60.7% share in both AFM and STEM. Within that share, the classical methods adapt to the individual image.
 
-**Training.** Before microscopy pretraining, we initialized LaMa from big-LaMa (Places2), the residual U-Net encoder from ImageNet and diffusion from random weights. In each rotation, we fine-tuned the three models on three training folds for 4,000, 1,000 and 5,000 steps respectively. Only newly hidden measurements contributed to the loss.
+**Training.** Before microscopy pretraining, we initialized LaMa from big-LaMa (Places2), the residual U-Net encoder from ImageNet and diffusion from random weights. In each rotation, we fine-tuned the three models on three training folds for 4,000, 1,000 and 5,000 steps respectively. During training we drew fresh masks, flipped images horizontally and sampled crops where size allowed. We used vertical flips only on images without an existing cutoff and quarter turns only for STEM without a cutoff. Only newly hidden measurements contributed to the loss.
 
 **Uncertainty.** In each rotation, we use the calibration fold for both blending and uncertainty. We estimate typical errors by dataset, mask type and distance to a visible pixel. We divide residuals by the visible range, compute root mean square errors in distance bins and restore the image scale at inference. Bins with fewer than two groups use broader estimates. The standard deviation estimates spread. It cannot tell us the actual error or whether a structure is real.
 
@@ -57,10 +57,10 @@ Each of 122 images received six types of additional masks, with five draws per t
 | --- | ---: | ---: | ---: | ---: |
 | Dropped pixels | 0.0291 | 0.9532 | 0.0192 | 90.06% |
 | Random lines | 0.0363 | 0.9241 | 0.0224 | 90.04% |
-| Small blobs | 0.0413 | 0.8037 | 0.0252 | 89.63% |
-| Skipped scan lines | 0.0422 | 0.8281 | 0.0255 | 89.03% |
-| Large irregular holes | 0.0620 | 0.5488 | 0.0361 | 87.01% |
-| Stopped scans | 0.1112 | 0.2037 | 0.0647 | 85.38% |
+| Small round holes | 0.0413 | 0.8037 | 0.0252 | 89.63% |
+| Missing scan lines | 0.0422 | 0.8281 | 0.0255 | 89.03% |
+| Large irregular gaps | 0.0620 | 0.5488 | 0.0361 | 87.01% |
+| Scan cutoff | 0.1112 | 0.2037 | 0.0647 | 85.38% |
 | **Overall** | **0.053684** | **0.7103** | **0.032172** | **88.52%** |
 
 **Reconstruction.** NRMSE and Gaussian continuous ranked probability score (CRPS) use the measured range before additional masking. Structural similarity (SSIM) requires known reference windows and was available for 2,803 of the 3,660 cases.
@@ -75,9 +75,11 @@ Each of 122 images received six types of additional masks, with five draws per t
 
 **Final export.** We averaged each network’s predictions and each mask’s weight vector separately over five rotations, then blended the three network means with the classical ensemble’s reconstruction. We calibrated the exported standard deviations on pooled validation errors from individual rotations. This averaged export has no independent local score.
 
+**Outlook.** The four outer weights stay fixed across each image. We would like to test whether edges and texture in nearby measurements can guide the choice of weights within a single gap.
+
 ## Scientific baseline
 
-We tested [Reddy and Kalinin’s (2026) M01 Kalman filter][paper] with Rauch–Tung–Striebel smoothing using the [authors’ code][m01]. We supplied the known mask as a binary quality map and scaled intensities using visible pixels. Two local holdout draws per image across 122 images gave **NRMSE 0.1014** and **Pearson correlation 0.639**. The original uncertainty estimates yielded **normalized CRPS 0.1006**. Each draw followed the image’s original mask type. DLBlend used different test masks, so these results provide context only.
+We tested [Reddy and Kalinin’s (2026) M01 Kalman filter][paper] with Rauch–Tung–Striebel smoothing using the [authors’ code][m01]. We supplied the known mask as a binary quality map and scaled intensities using visible pixels. We ran this scanning probe method on all 122 images, including 19 STEM tiles. Two local holdout draws per image gave **NRMSE 0.1014** and **Pearson correlation 0.639**. The original uncertainty estimates yielded **normalized CRPS 0.1006**. Each draw followed the image’s original mask type. DLBlend used different test masks, so these results provide context only.
 
 ## Run locally
 
@@ -92,7 +94,7 @@ python -m pytest -q
 python -m trustfill --help
 ```
 
-The original 15 fine-tuned checkpoints, measurements and prediction archives are excluded. Retraining produces a new instance of the method. Exact replay requires the original artifacts and a matching numerical environment.
+Each of the 15 fine-tuned checkpoint files (three architectures × five rotations) holds both the scanning probe and STEM networks. We exclude these files, measurements and prediction archives. Retraining produces a new instance of the method. Exact replay requires the original artifacts and a matching numerical environment.
 
 ## Sources and credits
 
