@@ -1,0 +1,111 @@
+# Trust the Fill
+
+**Challenge 1.27 · Uncertainty-Aware Inpainting of AFM, PFM, KPFM and STEM Images**
+
+3rd Machine Learning for Microscopy Hackathon · TU Group 15
+
+A dropped pixel often has neighbors on every side. When a scan stops early, there are no measurements beyond the last line. How well can we reconstruct what is missing, and how reliable are our estimates?
+
+We chose **DLBlend** for all five datasets. It combines four predictions by gap type and returns two 256 × 256 maps in the original units. The **mean** keeps every measured value intact. The **standard deviation** estimates the uncertainty at each missing pixel.
+
+[Two-page report](Trust-the-Fill.pdf) · [Reproduction guide](REPRODUCE.md) · [Challenge description][challenge]
+
+## Official results on the original gaps
+
+The challenge server scored our frozen five-rotation export on 122 images. It averages the six mask types equally within each dataset. Our final row gives each dataset equal weight.
+
+| Dataset | Images | NRMSE ↓ | SSIM ↑ | CRPS ↓ | Calibration error ↓ | 90% coverage |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| AFM height | 21 | 0.024221 | 0.8485 | 0.013909 | 0.1733 | 93.48% |
+| AFM topography | 51 | 0.041070 | 0.7479 | 0.023198 | 0.1396 | 93.44% |
+| PFM amplitude | 21 | 0.054530 | 0.6968 | 0.032783 | 0.1624 | 91.22% |
+| KPFM potential | 10 | 0.060303 | 0.6446 | 0.033199 | 0.0611 | 90.00% |
+| HAADF-STEM | 19 | 0.081961 | 0.6969 | 0.049187 | 0.1313 | 89.87% |
+| **Average** | 122 | 0.052417 | 0.7270 | 0.030455 | 0.1335 | 91.60% |
+
+Normalized root mean square error (NRMSE) averaged **5.24% of the image range**. The nominal 90% intervals covered **91.60%** on average. A near-target average can hide large differences between groups. Across the three STEM images with small round holes, coverage was only 73.9%.
+
+## How DLBlend works
+
+![Four parallel reconstructions feed a mask-specific blend. Pooled validation errors calibrate a separate standard deviation map.](assets/dlblend.svg)
+
+All branches see the same visible measurements and mask. The neural models use separate parameters for scanning probe microscopy and STEM.
+
+| Branch | How it fills a gap |
+| --- | --- |
+| [LaMa](examples/lama.py) | Fast Fourier convolutions use context across the image, including regions far from a large hole. |
+| [Residual U-Net](examples/resunet.py) | A ResNet-34 encoder and decoder learn a correction to row and column interpolation. For stopped scans the starting value is the visible median. The mask and distance to observations are inputs. |
+| [Conditional diffusion](examples/diffusion.py) | A denoising U-Net conditions on the visible image and mask. We average eight samples, each generated in 50 DDIM steps. |
+| [Strongweight](examples/strongweight.py) | A classical ensemble temporarily hides visible pixels up to twice per image. The resulting errors determine how it mixes harmonic and biharmonic interpolation, non-local means and, for STEM only, a Fourier method. It then uses all visible measurements. |
+
+**Training.** We pretrained on three Zenodo datasets (MoS₂, BaSnO₃ and Warwick STEM) and graphene we simulated ourselves. LaMa started from big-LaMa (Places2), the U-Net encoder from ImageNet and diffusion from random weights. In each rotation, we fine-tuned on three training folds for 4,000, 1,000 and 5,000 steps respectively. Only newly hidden measurements contributed to the loss.
+
+**Blending.** In each rotation, the calibration fold provides one common set of four nonnegative weights that sum to one. We then fit one set per mask type, minimizing relative NRMSE with a penalty for departing from the common weights.
+
+**Uncertainty.** Within each rotation, we use that same fold to estimate typical errors by dataset, mask type and distance to a visible pixel. We divide residuals by the visible range, compute root mean square errors in distance bins and restore the image scale at inference. Bins with fewer than two groups use broader estimates. The standard deviation estimates spread. It cannot tell us the actual error or whether a structure is real.
+
+## Local validation
+
+Each of 122 images received six types of additional masks, with five draws per type. We scored only the newly hidden measurements. We averaged draws within images, then images within each dataset–mask pair, giving all 30 pairs equal weight. Each image served in the validation fold once.
+
+| Gap pattern | NRMSE ↓ | SSIM ↑ | Normalized CRPS ↓ | 90% coverage |
+| --- | ---: | ---: | ---: | ---: |
+| Dropped pixels | 0.0291 | 0.9532 | 0.0192 | 90.06% |
+| Random lines | 0.0363 | 0.9241 | 0.0224 | 90.04% |
+| Small blobs | 0.0413 | 0.8037 | 0.0252 | 89.63% |
+| Skipped scan lines | 0.0422 | 0.8281 | 0.0255 | 89.03% |
+| Large irregular holes | 0.0620 | 0.5488 | 0.0361 | 87.01% |
+| Stopped scans | 0.1112 | 0.2037 | 0.0647 | 85.38% |
+| **Overall** | **0.053684** | **0.7103** | **0.032172** | **88.52%** |
+
+**Reconstruction.** NRMSE and Gaussian continuous ranked probability score (CRPS) use the measured range before additional masking. Structural similarity (SSIM) requires known reference windows and was available for 2,803 of the 3,660 cases.
+
+![AFM topography with a simulated cutoff, measured reference, DLBlend reconstruction and estimated standard deviation. Grain texture largely disappears beyond the cutoff.](assets/scan-cutoff.png)
+
+*Local AFM topography example from [Challenge 1.27][challenge]. We hid the lower half of a scan. The fill loses grain texture, even though its uncertainty rises with distance. Navy lines mark original gaps, excluded from comparison. The first three panels share a height scale. The last shows uncertainty only on the holdout.*
+
+**Reliability.** Intervals of mean ± 1.645 standard deviations covered 88.52% on average. KPFM coverage ranged from 70.7% at scan cutoffs to 99.8% for dropped pixels. Mean absolute calibration error was **0.1571** across nominal levels of 50%, 80%, 90% and 95%. We take absolute deviations within cases, so wide and narrow intervals cannot cancel each other out in this metric.
+
+**Limits.** These exploratory results describe individual rotations. We compared training lengths and blending choices on validation data. The 19 STEM tiles come from just two frames, so folds may share a frame. Visible pixels across all 19 tiles informed the spacing and noise ranges in our graphene simulation. That step used information from across the local splits.
+
+**Final export.** We averaged each network’s predictions and each mask’s weight vector separately over five rotations, then blended the three network means with one Strongweight reconstruction. We calibrated the exported standard deviations on pooled validation errors from individual rotations. This averaged export has no independent local score.
+
+## Scientific baseline
+
+We tested [Reddy and Kalinin’s (2026) M01 Kalman filter][paper] with Rauch–Tung–Striebel smoothing using the [authors’ code][m01]. We supplied the known mask as a binary quality map and scaled intensities using visible pixels. Two local holdout draws per image across 122 images gave **NRMSE 0.1014** and **Pearson correlation 0.639**. The original uncertainty estimates yielded **normalized CRPS 0.1006**. Each draw followed the image’s original mask type. DLBlend used different test masks, so these results provide context only.
+
+## Run locally
+
+The [reproduction guide](REPRODUCE.md) covers the [organizers’ client][client], data, training, calibration and export. For a CPU setup on Linux with Python 3.14, start with
+
+```bash
+python3.14 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-eval.txt
+python -m pip install --index-url https://download.pytorch.org/whl/cpu -r requirements-neural.txt
+python -m pytest -q
+python -m trustfill --help
+```
+
+The original 15 fine-tuned checkpoints, measurements and prediction archives are excluded. Retraining produces a new instance of the method. Exact replay requires the original artifacts and a matching numerical environment.
+
+## Sources and credits
+
+- [Challenge 1.27][challenge] by Aditya Raghavan (UTK) and [starter client][client], Kalinin Group.
+- [Suvorov et al., *Resolution-robust Large Mask Inpainting with Fourier Convolutions*](https://arxiv.org/abs/2109.07161) and [LaMa implementation](https://github.com/advimman/lama/tree/786f5936b27fb3dacd2b1ad799e4de968ea697e7).
+- [TorchVision ResNet-34](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.resnet34.html) and [Song et al., *Denoising Diffusion Implicit Models*](https://arxiv.org/abs/2010.02502).
+- [Surya Prakash Reddy and Sergei V. Kalinin, *Physics-Informed Sequential Reconstruction of Scanning Probe Microscopy Images with Calibrated Uncertainty* (2026)][paper] and [reference implementation][m01].
+- External data from [Moses and Reinhart](https://zenodo.org/records/8432222), [Parker et al.](https://zenodo.org/records/23348710) and [Ede](https://zenodo.org/records/3689490).
+
+**TU Group 15 · TU Wien**
+
+Tobias Ponesch, Philipp Sepin, Jan-Hill Arganda, Leonie Greber
+
+Our team began this project at the hackathon on 15 December 2026.
+
+**License** · Our code uses the [MIT license](LICENSE). The adapted LaMa generator retains its [Apache 2.0 license](licenses/Apache-2.0.txt). External data and pretrained weights remain subject to their own terms.
+
+[paper]: https://arxiv.org/abs/2609.10638
+[m01]: https://github.com/SergeiVKalinin/spm-reconstruction
+[challenge]: https://github.com/KalininGroup/2026_ML_for_Microscopy/blob/1f534a229ef7a149782220b2094428c85e434ff6/1.%20Data%20Analysis%20%26%20Reconstruction/1.27_Trust%20the%20Fill%20-%20Uncertainty-Aware%20Inpainting%20of%20AFM,%20PFM,%20KPFM%20and%20STEM%20Images/1.27_README.md
+[client]: https://github.com/KalininGroup/2026_ML_for_Microscopy/blob/1f534a229ef7a149782220b2094428c85e434ff6/1.%20Data%20Analysis%20%26%20Reconstruction/1.27_Trust%20the%20Fill%20-%20Uncertainty-Aware%20Inpainting%20of%20AFM,%20PFM,%20KPFM%20and%20STEM%20Images/scoring_client.py
