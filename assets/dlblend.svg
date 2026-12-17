@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="548" viewBox="0 0 1120 548" role="img" aria-labelledby="title description">
   <title id="title">DLBlend on the original microscopy images</title>
-  <desc id="description">All four branches receive visible measurements and the gap mask. Each neural branch averages its predictions over five rotations. Strongweight runs a self-check on each image. The final mean uses averaged mask-specific weights. A separate distance calibration uses pooled validation errors from individual rotations and the visible range to estimate the standard deviation.</desc>
+  <desc id="description">All four branches receive visible measurements and the gap mask. Each neural branch averages its predictions over five rotations. The Self-Weighted Classical Ensemble estimates its weights from temporarily hidden measurements in each image. The final mean uses averaged mask-specific weights. A separate distance calibration uses pooled validation errors from individual rotations and the visible range to estimate the standard deviation.</desc>
   <defs>
     <marker id="tip" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8Z" fill="#176f70"/></marker>
     <marker id="gold" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8Z" fill="#a35410"/></marker>
@@ -27,11 +27,12 @@
   </g>
   <g class="key">
     <text x="147" y="169">LaMa</text><text x="422" y="169">Residual U-Net</text>
-    <text x="697" y="169">Diffusion</text><text x="972" y="169">Strongweight</text>
+    <text x="697" y="169">Diffusion</text><text x="972" y="158" font-size="20">Self-Weighted</text>
+    <text x="972" y="181" font-size="20">Classical Ensemble</text>
   </g>
   <g class="minor">
     <text x="147" y="197">Fourier convolutions</text><text x="422" y="197">Correct a first fill</text>
-    <text x="697" y="197">Average eight samples</text><text x="972" y="197">Image-level self-check</text>
+    <text x="697" y="197">Average eight samples</text><text x="972" y="205">Fit weights per image</text>
   </g>
   <rect x="22" y="296" width="800" height="88" rx="8" fill="#fff" stroke="#82b3b0" stroke-width="1.5"/>
   <text class="key" x="422" y="332">Blend by mask type</text>

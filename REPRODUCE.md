@@ -1,6 +1,6 @@
 # Reproduce DLBlend offline
 
-Run the commands from the repository root in a Bash shell. DLBlend uses LaMa, a residual U-Net, a conditional diffusion model and Strongweight. Its outputs are a reconstructed mean and a calibrated standard deviation in the original measurement units. The repository includes the training and reconstruction code. Challenge data, pretrained and fine-tuned model checkpoints, fitted mixture parameters and prediction files are supplied separately.
+Run the commands from the repository root in a Bash shell. DLBlend uses LaMa, a residual U-Net, a conditional diffusion model and the Self-Weighted Classical Ensemble. Its outputs are a reconstructed mean and a calibrated standard deviation in the original measurement units. The repository includes the training and reconstruction code. Challenge data, pretrained and fine-tuned model checkpoints, fitted mixture parameters and prediction files are supplied separately.
 
 ## Set up the environment
 
@@ -78,7 +78,7 @@ Replace `cuda` with `cpu` for the CPU build. Use a fresh export directory and op
 
 ### What the fit reproduces
 
-For each rotation, the three neural models are trained on the Train groups. A global four-member simplex fit on Calibration anchors six mask-specific fits. The optimization minimizes NRMSE averaged over repeats, images, and equally weighted channel/mask cells, with a ridge penalty of 0.02 toward the anchor. Strongweight fits its internal weights from temporary masks on each input's visible pixels. The calibration split also supplies the blend residuals used to estimate distance-dependent standard deviation for the fold. `results.json` reports the fold models on their Validation splits. Its NRMSE and CRPS use the known range before the added holdout as a stand-in for the complete image range.
+For each rotation, the three neural models are trained on the Train groups. A global four-member simplex fit on Calibration anchors six mask-specific fits. The optimization minimizes NRMSE averaged over repeats, images, and equally weighted channel/mask cells, with a ridge penalty of 0.02 toward the anchor. The classical ensemble estimates its own weights separately for each image by testing its methods on temporarily hidden measurements. The calibration split also supplies the blend residuals used to estimate distance-dependent standard deviation for the fold. `results.json` reports the fold models on their Validation splits. Its NRMSE and CRPS use the known range before the added holdout as a stand-in for the complete image range.
 
 For the original-mask export, DLBlend averages the five vectors per mask kind and independently averages each neural member's predictions across rotations. The final standard deviation comes from pooled held-out residuals of the five individual blends. It uses channel, mask kind and Euclidean distance to measured pixels, with edges at 2, 4, 8, 16 and 32 pixels. Estimates with fewer than two groups fall back to broader bins. The final export has no independent local score. The original targets are held by the organizers.
 

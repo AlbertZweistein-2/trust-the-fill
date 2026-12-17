@@ -36,7 +36,7 @@ All branches see the same visible measurements and mask. The neural models use s
 | [LaMa](examples/lama.py) | Fast Fourier convolutions use context across the image, including regions far from a large hole. |
 | [Residual U-Net](examples/resunet.py) | A ResNet-34 encoder and decoder learn a correction to row and column interpolation. For stopped scans the starting value is the visible median. The mask and distance to observations are inputs. |
 | [Conditional diffusion](examples/diffusion.py) | A denoising U-Net conditions on the visible image and mask. We average eight samples, each generated in 50 DDIM steps. |
-| [Strongweight](examples/strongweight.py) | A classical ensemble temporarily hides visible pixels up to twice per image. The resulting errors determine how it mixes harmonic and biharmonic interpolation, non-local means and, for STEM only, a Fourier method. It then uses all visible measurements. |
+| [Self-Weighted Classical Ensemble](examples/strongweight.py) | For each image, we temporarily hide two sets of measured pixels where possible. Errors on these pixels determine how much weight to give harmonic interpolation, biharmonic interpolation, non-local means and, for STEM only, a Fourier method. We restore the hidden measurements before filling the original gaps. |
 
 **Training.** We pretrained on three Zenodo datasets (MoS₂, BaSnO₃ and Warwick STEM) and graphene we simulated ourselves. LaMa started from big-LaMa (Places2), the U-Net encoder from ImageNet and diffusion from random weights. In each rotation, we fine-tuned on three training folds for 4,000, 1,000 and 5,000 steps respectively. Only newly hidden measurements contributed to the loss.
 
@@ -68,7 +68,7 @@ Each of 122 images received six types of additional masks, with five draws per t
 
 **Limits.** These exploratory results describe individual rotations. We compared training lengths and blending choices on validation data. The 19 STEM tiles come from just two frames, so folds may share a frame. Visible pixels across all 19 tiles informed the spacing and noise ranges in our graphene simulation. That step used information from across the local splits.
 
-**Final export.** We averaged each network’s predictions and each mask’s weight vector separately over five rotations, then blended the three network means with one Strongweight reconstruction. We calibrated the exported standard deviations on pooled validation errors from individual rotations. This averaged export has no independent local score.
+**Final export.** We averaged each network’s predictions and each mask’s weight vector separately over five rotations, then blended the three network means with the classical ensemble’s reconstruction. We calibrated the exported standard deviations on pooled validation errors from individual rotations. This averaged export has no independent local score.
 
 ## Scientific baseline
 
